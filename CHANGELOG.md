@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.0
+Added: web installer, and automatic updates for installed copies (the app now checks GitHub for new releases).
+
 ## 2.0.0
 Added: Smart Teleprompter with offline microphone-assisted script following; Stream Planner; personal
 commitments, recovery and optional US holidays; production estimates and time tracking; burnout

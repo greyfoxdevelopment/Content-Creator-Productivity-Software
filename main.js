@@ -242,6 +242,20 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
+// ---------- auto update ----------
+// Installed copies check the public releases repo, download quietly and install
+// when the app is closed. Nothing pops up over a stream or a recording.
+function checkForUpdates() {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
+  app.setAppUserModelId('com.local.videoworkflowplanner');
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.disableWebInstaller = true; // updates always use the full installer
+  autoUpdater.on('error', (err) => console.warn('Update check failed:', err.message));
+  const check = () => autoUpdater.checkForUpdatesAndNotify().catch(() => {}); // offline is fine
+  check();
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -260,6 +274,7 @@ if (!app.requestSingleInstanceLock()) {
     registerExtraIpc();
     lockPermissions();
     createWindow();
+    checkForUpdates();
   });
   app.on('window-all-closed', () => app.quit());
 }

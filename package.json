@@ -1,10 +1,10 @@
 {
   "name": "video-workflow-planner",
   "productName": "Video Workflow Planner",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Local-first creator management suite: ideas, production, streaming, recovery, focus, strategy and teleprompter.",
-  "author": "You",
-  "license": "UNLICENSED",
+  "author": "Grey Fox",
+  "license": "MIT",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -16,7 +16,9 @@
     "predist:portable": "npm run fetch-model",
     "dist:portable": "electron-builder --win portable --publish never",
     "predist:installer": "npm run fetch-model",
-    "dist:installer": "electron-builder --win nsis --publish never"
+    "dist:installer": "electron-builder --win nsis --publish never",
+    "dist:web": "electron-builder --win nsis-web --publish never",
+    "predist:web": "npm run fetch-model"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -55,6 +57,12 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "nsis-web",
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
@@ -80,12 +88,36 @@
         "from": "models/speech",
         "to": "speech-model"
       }
-    ]
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "greyfoxdevelopment",
+        "repo": "Content-Creator-Productivity-Software",
+        "releaseType": "release"
+      }
+    ],
+    "nsisWeb": {
+      "artifactName": "VideoWorkflowPlanner-WebSetup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Video Workflow Planner",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
+    }
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "jszip": "3.10.1",
     "mammoth": "1.13.1",
     "pdfjs-dist": "6.5.438",
     "sherpa-onnx-node": "2.0.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/greyfoxdevelopment/Content-Creator-Productivity-Software.git"
   }
 }

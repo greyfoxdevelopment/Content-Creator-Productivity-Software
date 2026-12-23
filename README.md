@@ -37,3 +37,13 @@ sherpa-onnx and its English zipformer model (Apache-2.0), mammoth (BSD-2), pdf.j
 JSZip (MIT), Electron (MIT). Choose a LICENSE for your own code before inviting others to reuse it.
 
 See CHANGELOG.md, TEST_REPORT.md and KNOWN_LIMITATIONS.md.
+
+## Releases, web installer and auto-update
+
+Releases are published from this repo, which must be **public** so the web installer and updates can download.
+
+To ship an update, raise `version` in `package.json` and commit to the main branch. Installed copies download it
+in the background and install it when the app is closed. The portable .exe does not update itself.
+
+For Ko-fi, upload `VideoWorkflowPlanner-WebSetup-<version>.exe` from Releases, and keep that release in place.
+The installer is not code-signed, so Windows SmartScreen may warn: choose "More info", then "Run anyway".
