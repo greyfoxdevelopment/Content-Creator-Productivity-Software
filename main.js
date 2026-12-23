@@ -67,7 +67,7 @@ function registerIpc() {
   handle('data:load', () => {
     const warning = loadWarning;
     loadWarning = '';
-    return { data, warning, path: dataFile(), defaultTemplate: schema.defaultTemplate(), statuses: schema.STATUSES, version: app.getVersion() };
+    return { data, warning, path: dataFile(), defaultTemplate: schema.defaultTemplate(), statuses: schema.STATUSES, version: app.getVersion(), changelog: fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8') };
   });
   handle('data:save', (next) => { save(next); return { ok: true }; });
   // Synchronous save used while the window is closing.

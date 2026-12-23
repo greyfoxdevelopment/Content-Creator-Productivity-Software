@@ -28,3 +28,8 @@ test('teleprompter reads text, markdown and rtf, and rejects programs', async ()
   assert.match(await readScript(write('a.rtf', '{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\f0 Hello\\par World}')), /^Hello\s+World$/);
   await assert.rejects(readScript(write('a.exe', 'x')));
 });
+test('every version has release notes, and they ship with the app', () => {
+  const log = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8').replace(/\r/g, '');
+  assert.equal(log.match(/^## (.+)$/m)[1].trim(), pkg.version, 'add a CHANGELOG.md section for this version at the top');
+  assert.ok(pkg.build.files.includes('CHANGELOG.md'));
+});

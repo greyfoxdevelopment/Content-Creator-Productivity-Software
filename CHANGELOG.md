@@ -1,7 +1,12 @@
 # Changelog
 
+## 2.1.2
+- New What's New tab: see what changed after each update.
+- A dot on the tab tells you there are notes you haven't read.
+
 ## 2.1.0
-Added: web installer, and automatic updates for installed copies (the app now checks GitHub for new releases).
+- The app now updates itself: new versions download quietly and install when you close it.
+- New small web installer.
 
 ## 2.0.0
 Added: Smart Teleprompter with offline microphone-assisted script following; Stream Planner; personal

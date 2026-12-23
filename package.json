@@ -1,7 +1,7 @@
 {
   "name": "video-workflow-planner",
   "productName": "Video Workflow Planner",
-  "version": "2.1.0",
+  "version": "2.1.2",
   "description": "Local-first creator management suite: ideas, production, streaming, recovery, focus, strategy and teleprompter.",
   "author": "Grey Fox",
   "license": "MIT",
@@ -38,6 +38,7 @@
       "prompter-preload.js",
       "src/**/*",
       "build/icon.png",
+      "CHANGELOG.md",
       "package.json",
       "!node_modules/@napi-rs/**",
       "!node_modules/pdfjs-dist/{web,image_decoders,types}/**",

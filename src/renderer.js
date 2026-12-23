@@ -451,7 +451,7 @@ function renderDrawer() {
 
 // ---------- shell ----------
 function render() {
-  const views = { dashboard: dashboardView, ideas: ideasView, pipeline: pipelineView, streams: streamsView, focus: focusView, strategy: strategyView, analytics: analyticsView, history: historyView, settings: settingsView };
+  const views = { dashboard: dashboardView, ideas: ideasView, pipeline: pipelineView, streams: streamsView, focus: focusView, strategy: strategyView, analytics: analyticsView, history: historyView, whatsnew: whatsNewView, settings: settingsView };
   document.body.classList.toggle('clean', ui.clean && ui.view === 'focus');
   const main = $('#view');
   const scroll = main.dataset.view === ui.view ? main.scrollTop : 0;
@@ -462,6 +462,7 @@ function render() {
   const board = main.querySelector('.board');
   if (board) board.scrollLeft = boardScroll;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
+  updateNewDot();
   renderDrawer();
   renderTimerBar();
 }

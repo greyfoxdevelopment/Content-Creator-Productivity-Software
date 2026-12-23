@@ -42,7 +42,8 @@ See CHANGELOG.md, TEST_REPORT.md and KNOWN_LIMITATIONS.md.
 
 Releases are published from this repo, which must be **public** so the web installer and updates can download.
 
-To ship an update, raise `version` in `package.json` and commit to the main branch. Installed copies download it
+To ship an update, add a `## x.y.z` section with a few short bullets to `CHANGELOG.md` (it becomes the What's New tab),
+raise `version` in `package.json` and commit to the main branch. Installed copies download it
 in the background and install it when the app is closed. The portable .exe does not update itself.
 
 For Ko-fi, upload `VideoWorkflowPlanner-WebSetup-<version>.exe` from Releases, and keep that release in place.
