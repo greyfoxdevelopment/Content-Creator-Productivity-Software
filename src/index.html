@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>Video Workflow Planner</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="dark">
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">▶</span><span>Video Workflow<br>Planner</span></div>
+    <nav>
+      <button data-view="dashboard"><span class="ico">▦</span>Dashboard / Schedule</button>
+      <button data-view="ideas"><span class="ico">✦</span>Video Ideas</button>
+      <button data-view="pipeline"><span class="ico">☰</span>Production Pipeline</button>
+      <button data-view="streams"><span class="ico">◉</span>Stream Planner</button>
+      <button data-view="focus"><span class="ico">◎</span>Focus</button>
+      <button data-view="strategy"><span class="ico">◈</span>Content Strategy</button>
+      <button data-view="analytics"><span class="ico">↗</span>Analytics</button>
+      <button data-view="history"><span class="ico">▥</span>Workload History</button>
+      <button data-view="settings"><span class="ico">⚙</span>Settings</button>
+    </nav>
+    <div class="side-foot">Saved locally on this PC</div>
+  </aside>
+  <div class="content"><div id="timer-bar"></div><main id="view"></main></div>
+  <div id="drawer-root"></div>
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="shared/engine.js"></script>
+  <script src="views/common.js"></script>
+  <script src="views/streams.js"></script>
+  <script src="views/workload.js"></script>
+  <script src="views/focus.js"></script>
+  <script src="views/strategy.js"></script>
+  <script src="views/analytics.js"></script>
+  <script src="views/dashboard.js"></script>
+  <script src="views/settings.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

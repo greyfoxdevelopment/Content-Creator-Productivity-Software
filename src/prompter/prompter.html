@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src mediastream:">
+  <title>Teleprompter</title>
+  <link rel="stylesheet" href="prompter.css">
+</head>
+<body>
+  <div id="stage"><div id="mirror"><div id="script"></div></div></div>
+  <div id="guide" aria-hidden="true"></div>
+  <div id="bar">
+    <div class="group">
+      <select id="source" aria-label="Load script from a project"></select>
+      <button id="file">Open file…</button>
+      <button id="paste">Paste text</button>
+    </div>
+    <div class="group">
+      <button id="play">▶ Play</button>
+      <button id="restart">⏮ Restart</button>
+      <button id="mic">🎤 Voice follow</button>
+      <select id="device" aria-label="Microphone"></select>
+      <meter id="level" min="0" max="0.2" value="0"></meter>
+    </div>
+    <div class="group">
+      <label>Speed <input type="range" id="speed" min="5" max="400"></label>
+      <label>Font <input type="range" id="fontSize" min="18" max="160"></label>
+      <label>Lines <input type="range" id="lineHeight" min="1" max="3" step="0.1"></label>
+      <label>Words <input type="range" id="wordGap" min="0" max="0.6" step="0.05"></label>
+      <label>Paragraphs <input type="range" id="paragraphGap" min="0" max="4" step="0.2"></label>
+      <label>Margins <input type="range" id="margin" min="0" max="35"></label>
+      <button id="mirrorBtn">⇋ Mirror</button>
+      <button id="full">⛶ Fullscreen</button>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+  <form id="pasteBox" hidden><textarea id="pasteText" placeholder="Paste your script here"></textarea><div><button type="submit">Use this text</button><button type="button" id="pasteCancel">Cancel</button></div></form>
+  <script src="../shared/follow.js"></script>
+  <script src="prompter.js"></script>
+</body>
+</html>

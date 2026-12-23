@@ -1,0 +1,26 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; color: #f5f5f5; font-family: "Segoe UI", system-ui, sans-serif; height: 100vh; overflow: hidden; --accent: #7c6cff; }
+#stage { position: absolute; inset: 0; overflow-y: scroll; scrollbar-width: none; }
+#stage::-webkit-scrollbar { display: none; }
+#mirror.on { transform: scaleX(-1); }
+#script { padding-top: 38vh; padding-bottom: 70vh; font-weight: 600; overflow-wrap: anywhere; }
+#script p { white-space: normal; }
+#script span { cursor: pointer; }
+#script span.read { color: #6d6d6d; }
+#script span.now { color: var(--accent); text-decoration: underline; }
+#script .cue { color: #c9a227; font-style: italic; font-weight: 400; cursor: default; }
+#guide { position: absolute; left: 0; top: 38vh; width: 14px; height: 2.2em; border-left: 8px solid var(--accent); pointer-events: none; }
+#bar { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(18, 18, 22, .94); border-top: 1px solid #2a2a33; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; transition: opacity .3s; }
+body.playing #bar:not(:hover):not(:focus-within) { opacity: 0; }
+.group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+button, select { background: #202028; color: #eee; border: 1px solid #3a3a46; border-radius: 7px; padding: 6px 11px; font: inherit; cursor: pointer; }
+button.on { background: var(--accent); border-color: var(--accent); }
+select { max-width: 260px; }
+label { display: flex; align-items: center; gap: 5px; color: #aaa; }
+input[type=range] { width: 90px; accent-color: var(--accent); }
+meter { width: 70px; }
+#status { text-align: center; color: #9aa; min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#pasteBox { position: absolute; inset: 10%; background: #15151b; border: 1px solid #333; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+#pasteBox[hidden] { display: none; }
+#pasteBox textarea { flex: 1; background: #000; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px; font: inherit; }
+#pasteBox div { display: flex; gap: 8px; justify-content: flex-end; }
