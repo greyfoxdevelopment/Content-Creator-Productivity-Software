@@ -3,3 +3,5 @@ dist/
 models/
 2.0/
 release/
+# update packages and their backups
+[0-9]*.[0-9]*.[0-9]*/

@@ -1,9 +1,14 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, utilityProcess, Tray, Notification, powerMonitor, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 const Engine = require('./src/shared/engine');
+const Sessions = require('./src/shared/sessions');
+
+// The app was renamed in 2.1.3. Its data stays in the original folder.
+app.setPath('userData', path.join(app.getPath('appData'), 'Video Workflow Planner'));
+app.setName('Foxy Management');
 
 let win = null;
 let data = null;
@@ -25,9 +30,16 @@ const youtube = require('./src/main/youtube');
 
 let blocked = false; // true when the data file must not be overwritten
 
-function save(next) {
+// Work sessions and teleprompter settings are owned by this process, so an older copy
+// held by the window can never overwrite them. A backup import replaces everything.
+function save(next, replace = false) {
   if (blocked) throw new Error('Saving is off so your unreadable data file is not overwritten.');
-  data = schema.normalize(next);
+  const clean = schema.normalize(next);
+  if (!replace && data && clean !== data) {
+    clean.sessions = data.sessions;
+    clean.settings.teleprompter = data.settings.teleprompter;
+  }
+  data = clean;
   data.snapshots = Engine.pruneSnapshots(data.snapshots, Date.now());
   store.writeJson(dataFile(), data);
 }
@@ -69,7 +81,7 @@ function registerIpc() {
     loadWarning = '';
     return { data, warning, path: dataFile(), defaultTemplate: schema.defaultTemplate(), statuses: schema.STATUSES, version: app.getVersion(), changelog: fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8') };
   });
-  handle('data:save', (next) => { save(next); return { ok: true }; });
+  handle('data:save', (next) => { save(next); refreshTray(); return { ok: true }; });
   // Synchronous save used while the window is closing.
   ipcMain.on('data:flush', (event, next) => {
     try { save(next); } catch (err) { dialog.showErrorBox('Could not save', err.message); }
@@ -102,7 +114,7 @@ function registerIpc() {
     const stamp = new Date().toLocaleDateString('en-CA');
     const res = await dialog.showSaveDialog(win, {
       title: 'Export backup',
-      defaultPath: path.join(app.getPath('documents'), `video-planner-backup-${stamp}.json`),
+      defaultPath: path.join(app.getPath('documents'), `foxy-management-backup-${stamp}.json`),
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (res.canceled) return { ok: false, canceled: true };
@@ -128,7 +140,9 @@ function registerIpc() {
     if (confirm.response !== 1) return { ok: false, canceled: true };
     store.writeJson(path.join(app.getPath('userData'), 'planner-data.pre-import.json'), data);
     blocked = false;
-    save(upgraded);
+    save(upgraded, true);
+    if (Sessions.markInterrupted(data, Date.now(), 0)) persistData();
+    refreshTray();
     return { ok: true, data };
   });
 }
@@ -235,6 +249,12 @@ function createWindow() {
     }
   });
   win.once('ready-to-show', () => win.show());
+  win.on('close', (e) => {
+    const t = data.settings.tray;
+    if (quitting || !tray || !t.closeToTray || !data.settings.workTracking.enabled) return;
+    e.preventDefault();
+    win.hide();
+  });
   win.on('closed', () => { win = null; prompter?.close(); });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
   // The window only ever shows the local app.
@@ -242,12 +262,136 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
+// ---------- work tracking: clock, tray, reminders ----------
+let tray = null;
+let quitting = false;
+let memory = {};
+const memoryFile = () => path.join(app.getPath('userData'), 'reminders.json');
+
+function persistData() {
+  if (blocked) return;
+  try { data.snapshots = Engine.pruneSnapshots(data.snapshots, Date.now()); store.writeJson(dataFile(), data); }
+  catch (err) { console.warn('Could not save:', err.message); }
+}
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+const sendWork = () => win?.webContents.send('work:changed', data.sessions);
+
+const ACTIONS = {
+  clockIn: (p) => Sessions.clockIn(data, p),
+  switch: (p) => Sessions.switchTo(data, p),
+  clockOut: () => Sessions.clockOut(data),
+  break: () => Sessions.startBreak(data),
+  resume: () => Sessions.resume(data),
+  recover: (p) => Sessions.recover(data, p.choice, p.endAt),
+  save: (p) => Sessions.save(data, p),
+  remove: (p) => Sessions.remove(data, p.id)
+};
+function work(action, payload = {}) {
+  if (blocked) throw new Error('Saving is off, so time cannot be tracked.');
+  if (!Object.hasOwn(ACTIONS, action)) throw new Error('Unknown action.');
+  const before = JSON.stringify(data.sessions);
+  try {
+    ACTIONS[action](payload);
+    data = Object.assign(data, { sessions: schema.normalize(data).sessions });
+    store.writeJson(dataFile(), data);
+  } catch (err) {
+    data.sessions = JSON.parse(before);
+    throw err;
+  }
+  refreshTray();
+  sendWork();
+  return { ok: true, sessions: data.sessions };
+}
+
+function refreshTray() {
+  if (!data) return;
+  if (!data.settings.tray.enabled) { tray?.destroy(); tray = null; return; }
+  if (!tray) {
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
+    tray.on('click', showWindow);
+  }
+  const s = Sessions.active(data);
+  const state = Sessions.status(data);
+  const label = { off: 'NOT WORKING', working: 'WORKING', break: 'ON BREAK' }[state];
+  const act = (action, payload) => () => {
+    try { work(action, payload); } catch (err) { dialog.showErrorBox('Foxy Management', err.message); }
+  };
+  const tracking = data.settings.workTracking.enabled;
+  const waiting = !!s && s.interrupted;
+  tray.setToolTip(`Foxy Management: ${label}`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: waiting ? 'Interrupted session: open the app' : label, enabled: false },
+    { type: 'separator' },
+    { label: 'Clock In', visible: tracking && !s, submenu: [{ label: 'Streaming', click: act('clockIn', { activity: 'streaming' }) }, { label: 'Content Creation', click: act('clockIn', { activity: 'content' }) }] },
+    { label: 'Start Break', visible: tracking && state === 'working' && data.settings.workTracking.breaks && !waiting, click: act('break') },
+    { label: 'Resume', visible: state === 'break' && !waiting, click: act('resume') },
+    { label: 'Clock Out', visible: !!s && !waiting, click: act('clockOut') },
+    { label: 'Open Foxy Management', click: showWindow },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ]));
+}
+
+function notify(reminder) {
+  win?.webContents.send('work:reminder', reminder.body);
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Foxy Management', body: reminder.body, silent: !data.settings.reminders.sound });
+  n.on('click', () => { showWindow(); win?.webContents.send('work:controls', reminder.body); });
+  n.show();
+}
+
+// Runs every 30 seconds and after the PC wakes.
+function tick() {
+  if (!data || blocked) return;
+  const now = Date.now();
+  if (Sessions.markInterrupted(data, now)) { persistData(); refreshTray(); sendWork(); showWindow(); return; }
+  const open = Sessions.active(data);
+  if (open && !open.interrupted && now - Date.parse(open.lastSeen) >= 55000) { open.lastSeen = new Date(now).toISOString(); persistData(); }
+  const reminder = Sessions.reminder(data, now, memory);
+  if (reminder) {
+    try { store.writeJson(memoryFile(), memory); } catch { /* reminders may repeat after a restart */ }
+    notify(reminder);
+  }
+}
+
+function startWorkTracking() {
+  app.setAppUserModelId('com.local.videoworkflowplanner');
+  try { memory = store.readJson(memoryFile()); } catch { memory = {}; }
+  // Whatever happened while the app was closed is never counted without asking.
+  if (Sessions.markInterrupted(data, Date.now(), 0)) persistData();
+  handle('work:do', (action, payload) => work(action, payload));
+  handle('work:snooze', () => { memory.snoozeUntil = Date.now() + data.settings.reminders.snooze * 60000; memory.sent = {}; return { ok: true }; });
+  handle('work:export', async () => {
+    const res = await dialog.showSaveDialog(win, { title: 'Export work sessions', defaultPath: path.join(app.getPath('documents'), 'foxy-work-sessions.csv'), filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (res.canceled) return { ok: false, canceled: true };
+    fs.writeFileSync(res.filePath, `\uFEFF${Sessions.csv(data)}`);
+    return { ok: true, path: res.filePath };
+  });
+  refreshTray();
+  setInterval(tick, 30000);
+  powerMonitor.on('suspend', () => {
+    const open = Sessions.active(data);
+    if (open && !open.interrupted) { open.lastSeen = new Date().toISOString(); persistData(); }
+  });
+  powerMonitor.on('resume', tick);
+}
+
+app.on('before-quit', () => {
+  quitting = true;
+  const open = data && Sessions.active(data);
+  if (open && !open.interrupted) { open.lastSeen = new Date().toISOString(); persistData(); }
+});
+
 // ---------- auto update ----------
 // Installed copies check the public releases repo, download quietly and install
 // when the app is closed. Nothing pops up over a stream or a recording.
 function checkForUpdates() {
   if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
-  app.setAppUserModelId('com.local.videoworkflowplanner');
   const { autoUpdater } = require('electron-updater');
   autoUpdater.disableWebInstaller = true; // updates always use the full installer
   autoUpdater.on('error', (err) => console.warn('Update check failed:', err.message));
@@ -260,9 +404,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    showWindow();
   });
   app.whenReady().then(() => {
     if (app.isPackaged) Menu.setApplicationMenu(null);
@@ -274,6 +416,7 @@ if (!app.requestSingleInstanceLock()) {
     registerExtraIpc();
     lockPermissions();
     createWindow();
+    startWorkTracking();
     checkForUpdates();
   });
   app.on('window-all-closed', () => app.quit());

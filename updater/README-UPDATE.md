@@ -1,30 +1,26 @@
-# Video Workflow Planner 2.0 update
+# Foxy Management 2.1.3 update
 
-## You need
-Windows 10/11, Node.js 22 LTS or newer, internet access, and your original 1.0 project folder.
+For your project folder (version 2.1.2). No manual merging.
 
-## Steps
-1. Extract 2.0.zip.
-2. Move the `2.0` folder INSIDE your project folder (next to package.json).
-3. Close Video Workflow Planner.
-4. Double-click `2.0\update.bat`.
-5. Answer `y` when it asks to run the installer. Keep the same install choice as before
-   (just me / all users) and the same folder.
-6. Open the app from the **Video Workflow Planner** Desktop shortcut.
+1. Extract `2.1.3.zip`.
+2. Put the `2.1.3` folder **inside** your project folder (next to `package.json`).
+3. Close the app.
+4. Double-click `2.1.3\update.bat`.
 
-If you only ever used the portable .exe, the installer adds a normal installation that uses the same
-data. Delete the old portable .exe afterwards so you do not open it by mistake.
+It checks the project and the package, backs up your data and source, rehearses the data upgrade and a
+restore on copies, applies the files, runs `npm ci` and the tests, builds the installer, and asks before
+running it. Needs Node.js 22 or newer and an internet connection for the build.
 
-The updater checks itself and your project, backs up your data and source, copies the new files,
-installs packages, runs tests and builds the installer. If copying, tests or the build fail, your
-original source is put back. Running it twice is safe.
+## If something goes wrong
 
-## Restoring
-- Source: copy the contents of `2.0\backup\source-<date>` (except record.json) over your project.
-- Data: close the app, then copy `2.0\backup\data-<date>\planner-data.json` to
-  `%APPDATA%\Video Workflow Planner\`. The app also keeps its own copy in the `backups` folder there.
-- Going back to 1.0: restore both, then run `npm install` and `npm run dist`.
+- A failed test or build restores your source files automatically. The log is `2.1.3\update-<date>.log`.
+- Source backups: `2.1.3\backup\source-<date>`. Data backups: `2.1.3\backup\data-<date>`.
+- To go back to 2.1.2 after the app has upgraded your data: close the app, copy
+  `%APPDATA%\Video Workflow Planner\backups\planner-data.v2.<date>.json` over `planner-data.json`,
+  then install 2.1.2. Version 2.1.2 refuses to open upgraded data. Anything added in 2.1.3 is not in
+  that older file. An auto-updated 2.1.2 would update again, so go offline or install a newer release.
 
-## Trouble
-- "Cannot create symbolic link": turn on Windows Developer Mode and run again.
-- The log is `2.0\update-<date>.log`.
+## Publishing
+
+Pushing version 2.1.3 to GitHub builds a release that every installed copy downloads. Install and try it
+on your own PC first.

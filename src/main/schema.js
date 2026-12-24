@@ -3,7 +3,8 @@
    migrate() upgrades older files. Both are safe to run repeatedly. */
 const { randomUUID } = require('crypto');
 
-const VERSION = 2;
+const VERSION = 3;
+const EVENT_TYPES = ['production', 'administration', 'special', 'custom'];
 const str = (v, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : '');
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -14,6 +15,7 @@ const num = (v, d = 0, min = 0, max = 1e9) => (typeof v === 'number' && Number.i
 const one = (v, list, d = list[0]) => (list.includes(v) ? v : d);
 const words = (v, max = 60) => (Array.isArray(v) ? v.map((t) => str(t, max).trim()).filter(Boolean) : []);
 const stamp = (v) => str(v, 40) || new Date().toISOString();
+const moment = (v) => (typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : '');
 const numberMap = (v) => Object.fromEntries(Object.entries(obj(v)).slice(0, 30).map(([k, n]) => [k.slice(0, 40), num(n, 0, 0, 100000)]));
 
 const STAGES = [
@@ -87,6 +89,16 @@ function settings(input) {
     analytics: { enabled: !!an.enabled, refreshHours: num(an.refreshHours, 0, 0, 168), notifications: !!an.notifications, lastSuccess: str(an.lastSuccess, 40) },
     strategy: { reviewFrequency: one(sg.reviewFrequency, ['off', 'weekly', 'biweekly', 'monthly', 'custom']), reviewDays: num(sg.reviewDays, 60, 1, 366), statuses: words(sg.statuses).length ? words(sg.statuses) : [...STATUSES] },
     dashboard: { widgets },
+    workTracking: (() => { const w = obj(s.workTracking); return {
+      enabled: w.enabled !== false, defaultActivity: one(w.defaultActivity, ['', 'streaming', 'content']), requireSelection: w.requireSelection !== false,
+      breaks: w.breaks !== false, streamBreaksCount: !!w.streamBreaksCount, recovery: w.recovery !== false, employmentFatigue: !!w.employmentFatigue }; })(),
+    tray: { enabled: obj(s.tray).enabled !== false, closeToTray: !!obj(s.tray).closeToTray },
+    reminders: (() => { const r = obj(s.reminders); return {
+      enabled: r.enabled !== false, clockOut: r.clockOut !== false, first: num(r.first, 30, 0, 600), second: num(r.second, 15, 0, 600), atEnd: r.atEnd !== false,
+      snooze: num(r.snooze, 15, 1, 600), quietStart: time(r.quietStart), quietEnd: time(r.quietEnd), continuous: r.continuous !== false, breaks: !!r.breaks,
+      daily: !!r.daily, weekly: !!r.weekly, recovery: !!r.recovery, sound: r.sound !== false, cooldown: num(r.cooldown, 10, 1, 600) }; })(),
+    personal: (() => { const p = obj(s.personal); return { categories: words(p.categories, 40), defaultAvailability: one(p.defaultAvailability, ['hard', 'soft', 'info']), defaultPrivacy: one(p.defaultPrivacy, ['private', 'public', 'busy']) }; })(),
+    calendars: { productionBusy: obj(s.calendars).productionBusy !== false, actual: !!obj(s.calendars).actual },
     teleprompter: {
       fontSize: num(tp.fontSize, 52, 18, 160), lineHeight: num(tp.lineHeight, 1.5, 1, 3), paragraphGap: num(tp.paragraphGap, 0.8, 0, 4),
       wordGap: num(tp.wordGap, 0, 0, 0.6), margin: num(tp.margin, 10, 0, 35), speed: num(tp.speed, 60, 5, 400), mirror: !!tp.mirror, micId: str(tp.micId, 200)
@@ -106,7 +118,8 @@ function video(v) {
     ...idea(v),
     publishDate: day(v.publishDate), publishedAt: str(v.publishedAt, 40), notes: str(v.notes, 100000),
     milestones: arr(v.milestones).map((m) => ({ id: id(m.id), title: str(m.title, 200), date: day(m.date), done: !!m.done })),
-    stages: STAGES.map(([sid, name]) => ({ id: sid, name, tasks: arr((stages.find((s) => s.id === sid) || {}).tasks).map((t) => ({ id: id(t.id), title: str(t.title, 300), done: !!t.done })) })),
+    stages: STAGES.map(([sid, name]) => ({ id: sid, name, tasks: arr((stages.find((s) => s.id === sid) || {}).tasks).map((t) => ({ id: id(t.id), title: str(t.title, 300), done: !!t.done, estimateMinutes: num(t.estimateMinutes, 0, 0, 100000) })) })),
+    remainingOverride: num(v.remainingOverride, 0, 0, 100000),
     scripts: arr(v.scripts).map((s) => ({ id: id(s.id), type: s.type === 'url' ? 'url' : 'file', target: str(s.target, 4000), label: str(s.label, 300), addedAt: stamp(s.addedAt) })),
     presetId: str(v.presetId, 80), finishedMinutes: num(v.finishedMinutes),
     estimate: { method: one(e.method, ['', 'fixed', 'perMinute', 'stages', 'manual', 'historical']), hours: num(e.hours), perMinute: num(e.perMinute), stages: numberMap(e.stages) },
@@ -117,12 +130,51 @@ function video(v) {
 const schedule = (x) => ({
   id: id(x.id), title: str(x.title, 200), date: day(x.date), start: time(x.start, '09:00'), end: time(x.end, '10:00'),
   repeat: one(x.repeat, ['none', 'weekly', 'biweekly', 'monthly', 'custom']), interval: num(x.interval, 1, 1, 730), until: day(x.until),
-  exceptions: Object.fromEntries(Object.entries(obj(x.exceptions)).filter(([k]) => day(k)).map(([k, v]) => [k, { cancelled: !!obj(v).cancelled, date: day(obj(v).date), start: time(obj(v).start), end: time(obj(v).end) }]))
+  timeZone: str(x.timeZone, 60), fromSeries: str(x.fromSeries, 80), monthDay: num(x.monthDay, 0, 0, 31),
+  exceptions: Object.fromEntries(Object.entries(obj(x.exceptions)).filter(([k]) => day(k)).map(([k, v]) => [k, { cancelled: !!obj(v).cancelled, replaced: !!obj(v).replaced, date: day(obj(v).date), start: time(obj(v).start), end: time(obj(v).end) }]))
 });
+
+// Fields shared by personal commitments and other calendar events.
+const details = (x) => ({
+  description: str(x.description, 4000), endDate: day(x.endDate), allDay: !!x.allDay, privacy: one(x.privacy, ['private', 'public', 'busy']),
+  reminderMinutes: num(x.reminderMinutes, 0, 0, 10080), createdAt: stamp(x.createdAt), updatedAt: stamp(x.updatedAt || x.createdAt)
+});
+function commitment(x) {
+  const type = one(x.type, ['family', 'appointment', 'medical', 'education', 'employment', 'travel', 'errands', 'personal', 'vacation', 'recovery', 'unavailable', 'available', 'custom']);
+  return { ...schedule(x), ...details(x), type, category: str(x.category, 40), availability: one(x.availability, ['hard', 'soft', 'info'], type === 'available' ? 'info' : 'hard'),
+    protect: one(x.protect, ['', 'soft', 'hard']), activated: !!x.activated };
+}
+const calendarEvent = (x) => ({
+  ...schedule(x), ...details(x), type: one(x.type, EVENT_TYPES), status: one(x.status, ['planned', 'in progress', 'completed', 'canceled', 'rescheduled']),
+  availability: one(x.availability, ['info', 'soft', 'hard']), projectId: str(x.projectId, 80), taskId: str(x.taskId, 80), stage: str(x.stage, 40), estimatedMinutes: num(x.estimatedMinutes, 0, 0, 100000)
+});
+function session(s) {
+  const clockIn = moment(s.clockIn);
+  return {
+    id: id(s.id), activity: s.activity === 'streaming' ? 'streaming' : 'content', clockIn, clockOut: moment(s.clockOut),
+    breaks: arr(s.breaks).map((b) => ({ start: moment(b.start), end: moment(b.end) })).filter((b) => b.start),
+    projectId: str(s.projectId, 80), stage: str(s.stage, 40), taskId: str(s.taskId, 80), eventId: str(s.eventId, 80), notes: str(s.notes, 2000),
+    lastSeen: moment(s.lastSeen) || moment(s.clockOut) || clockIn, interrupted: !!s.interrupted, createdAt: stamp(s.createdAt), updatedAt: stamp(s.updatedAt)
+  };
+}
+// A 2.1 timer becomes a session. One left running is never counted without asking.
+function sessionFromTimer(t) {
+  const now = Date.now();
+  const saved = num(t.accumulatedMs, 0, 0, 24 * 3600000);
+  const at = (ms) => new Date(ms).toISOString();
+  const base = { activity: 'content', projectId: t.videoId, stage: str(t.stage, 40), notes: 'Timer carried over from version 2.1', createdAt: at(now) };
+  const startedAt = num(t.startedAt, 0, 0, now);
+  if (startedAt) return session({ ...base, clockIn: at(startedAt - saved), clockOut: '', lastSeen: at(startedAt), interrupted: true });
+  return saved < 60000 ? null : session({ ...base, clockIn: at(now - saved), clockOut: at(now) });
+}
 
 function normalize(raw) {
   const d = obj(raw);
-  const t = d.timer && typeof d.timer === 'object' ? d.timer : null;
+  const carried = d.timer && typeof d.timer === 'object' ? sessionFromTimer(d.timer) : null;
+  const sessions = arr(d.sessions).map(session).filter((x) => x.clockIn);
+  if (carried) sessions.push(carried);
+  let open = false; // there can only ever be one running session
+  for (let i = sessions.length - 1; i >= 0; i -= 1) if (!sessions[i].clockOut) { if (open) sessions[i].clockOut = sessions[i].lastSeen; open = true; }
   return {
     version: VERSION,
     settings: settings(d.settings),
@@ -130,9 +182,10 @@ function normalize(raw) {
     videos: arr(d.videos).map(video),
     streams: arr(d.streams).map((x) => ({ ...schedule(x), prepMinutes: num(x.prepMinutes, 0, 0, 1440) })),
     streamLogs: arr(d.streamLogs).map((l) => ({ id: id(l.id), streamId: str(l.streamId, 80), key: day(l.key), title: str(l.title, 200), date: day(l.date), liveMinutes: num(l.liveMinutes, 0, 0, 2880), breakMinutes: num(l.breakMinutes, 0, 0, 2880), notes: str(l.notes, 2000) })),
-    commitments: arr(d.commitments).map((x) => ({ ...schedule(x), type: one(x.type, ['family', 'appointment', 'education', 'employment', 'personal', 'vacation', 'recovery', 'unavailable', 'available']), endDate: day(x.endDate), allDay: !!x.allDay, protect: one(x.protect, ['', 'soft', 'hard']), activated: !!x.activated })),
+    commitments: arr(d.commitments).map(commitment),
+    events: arr(d.events).map(calendarEvent),
+    sessions,
     timeLogs: arr(d.timeLogs).map((l) => ({ id: id(l.id), videoId: str(l.videoId, 80), stage: str(l.stage, 40), date: day(l.date), minutes: num(l.minutes, 0, 0, 1440), notes: str(l.notes, 2000), source: l.source === 'timer' ? 'timer' : 'manual' })),
-    timer: t ? { videoId: str(t.videoId, 80), stage: str(t.stage, 40), accumulatedMs: num(t.accumulatedMs, 0, 0, 1e12), startedAt: num(t.startedAt, 0, 0, 1e14), targetMinutes: num(t.targetMinutes, 0, 0, 1440) } : null,
     checkins: arr(d.checkins).map((c) => ({ id: id(c.id), date: day(c.date), energy: num(c.energy, 0, 0, 5), motivation: num(c.motivation, 0, 0, 5), sleep: num(c.sleep, 0, 0, 5), stress: num(c.stress, 0, 0, 5), recovery: num(c.recovery, 0, 0, 5) })).filter((c) => c.date).sort((a, b) => a.date.localeCompare(b.date)),
     overrides: words(d.overrides).filter(day),
     recoveryExtra: words(d.recoveryExtra).filter(day),
@@ -147,7 +200,7 @@ function normalize(raw) {
   };
 }
 
-const looksLikePlanner = (raw) => !!raw && typeof raw === 'object' && [1, 2].includes(raw.version) && Array.isArray(raw.ideas) && Array.isArray(raw.videos);
+const looksLikePlanner = (raw) => !!raw && typeof raw === 'object' && [1, 2, 3].includes(raw.version) && Array.isArray(raw.ideas) && Array.isArray(raw.videos);
 
 // Returns every id/title/task that must survive a migration.
 function fingerprint(d) {
@@ -155,14 +208,18 @@ function fingerprint(d) {
     ideas: arr(d.ideas).map((i) => [i.id, i.title, i.concept]),
     videos: arr(d.videos).map((v) => [v.id, v.title, v.concept, v.publishDate || '', v.notes || '',
       arr(v.scripts).map((s) => s.target), arr(v.milestones).map((m) => [m.title, m.date, !!m.done]),
-      arr(v.stages).flatMap((s) => arr(s.tasks).map((t) => [t.title, !!t.done]))])
+      arr(v.stages).flatMap((s) => arr(s.tasks).map((t) => [t.title, !!t.done]))]),
+    streams: arr(d.streams).map((x) => [x.id, x.date]),
+    commitments: arr(d.commitments).map((x) => [x.id, x.title, x.date]),
+    logs: [...arr(d.timeLogs), ...arr(d.streamLogs)].map((x) => [x.id, x.date]),
+    checkins: arr(d.checkins).map((x) => x.date).sort()
   });
 }
 
 function migrate(raw) {
   if (!looksLikePlanner(raw)) {
     if (raw && raw.version > VERSION) throw new Error('This data was made by a newer version of the app.');
-    throw new Error('Not a Video Workflow Planner database.');
+    throw new Error('Not a Foxy Management (Video Workflow Planner) database.');
   }
   const next = normalize(raw);
   // Existing installations keep their settings and are not sent through onboarding.
@@ -171,4 +228,4 @@ function migrate(raw) {
   return next;
 }
 
-module.exports = { VERSION, normalize, migrate, looksLikePlanner, fingerprint, defaultTemplate, LIMIT_KEYS, WIDGETS, DEFAULT_VISIBLE, STATUSES };
+module.exports = { EVENT_TYPES, VERSION, normalize, migrate, looksLikePlanner, fingerprint, defaultTemplate, LIMIT_KEYS, WIDGETS, DEFAULT_VISIBLE, STATUSES };

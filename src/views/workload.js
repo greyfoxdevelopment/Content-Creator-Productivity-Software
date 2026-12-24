@@ -1,63 +1,6 @@
 'use strict';
 /* Time tracking, check-ins, workload history, recovery and burnout display. */
 
-// ---------- timer: the single source of tracked time (Focus uses it too) ----------
-function startTimer(videoId, stage, targetMinutes = 0) {
-  if (data.timer) { toast('A timer is already running. Stop or save it first.', 'error'); return; }
-  const p = Engine.protection(data, today());
-  const begin = () => { data.timer = { videoId, stage, accumulatedMs: 0, startedAt: Date.now(), targetMinutes }; commit(); };
-  if (p.level) modal('Recovery time', el('p', {}, `Today is ${p.level} recovery time (${p.reasons.join(', ')}). Start working anyway?`), 'Start anyway', begin);
-  else begin();
-}
-function pauseTimer() {
-  const t = data.timer;
-  if (t.startedAt) { t.accumulatedMs += Date.now() - t.startedAt; t.startedAt = 0; }
-  else t.startedAt = Date.now();
-  commit();
-}
-function stopTimer() {
-  const t = data.timer;
-  if (t.startedAt) { t.accumulatedMs += Date.now() - t.startedAt; t.startedAt = 0; commit(); }
-  const minutes = Math.round(Engine.timerMinutes(t, Date.now()));
-  if (minutes < 1) { data.timer = null; commit(); toast('Less than a minute: nothing saved.'); return; }
-  formModal('Save this session', [
-    { key: 'minutes', label: 'Minutes worked', type: 'number', value: minutes, required: true },
-    { key: 'date', label: 'Date', type: 'date', value: today(), required: true },
-    { key: 'notes', label: 'Notes', value: '' }
-  ], (v) => {
-    if (!data.timer) return true;
-    data.timeLogs.push({ id: uid(), videoId: t.videoId, stage: t.stage, date: v.date, minutes: Math.min(1440, v.minutes), notes: v.notes, source: 'timer' });
-    data.timer = null;
-    commit();
-    return true;
-  });
-}
-const clockText = (ms) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const elapsed = () => data.timer.accumulatedMs + (data.timer.startedAt ? Date.now() - data.timer.startedAt : 0);
-function timerControls() {
-  const t = data.timer;
-  return el('div', { class: 'row' },
-    el('b', { class: 'clock' }, clockText(elapsed())),
-    el('span', { class: 'muted' }, `${t.videoId ? videoTitle(t.videoId) : 'General'} · ${stageName(t.stage)}${t.targetMinutes ? ` · goal ${t.targetMinutes} min` : ''}`),
-    btn(t.startedAt ? 'Pause' : 'Resume', pauseTimer, 'sm'),
-    btn('Stop & save', stopTimer, 'sm primary'),
-    btn('Discard', () => confirmDelete('Discard this session without saving?', () => { data.timer = null; commit(); }), 'sm danger'));
-}
-function renderTimerBar() {
-  $('#timer-bar').replaceChildren(...(data.timer ? [timerControls()] : []));
-}
-let notified = 0;
-setInterval(() => {
-  if (!data || !data.timer) return;
-  for (const node of document.querySelectorAll('.clock')) node.textContent = clockText(elapsed());
-  const t = data.timer;
-  if (t.startedAt && t.targetMinutes && elapsed() >= t.targetMinutes * 60000 && notified !== t.startedAt) {
-    notified = t.startedAt;
-    pauseTimer();
-    toast(`${t.targetMinutes} minutes done. A short break is a good idea.`);
-  }
-}, 1000);
-
 function editTimeLog(log, videoId) {
   const x = log || { videoId: videoId || '', stage: 'editing', date: today(), minutes: 30, notes: '' };
   formModal(log ? 'Edit time entry' : 'Add time entry', [
@@ -99,7 +42,19 @@ function warningPanel(title = 'Workload status') {
   return panel(title,
     el('div', {}, el('span', { class: `badge ${LEVEL_CLASS[level]}` }, LEVEL_TEXT[level])),
     list.map((w) => el('div', { class: `card ${LEVEL_CLASS[w.level]} flag` }, el('b', {}, w.title), el('span', {}, w.why), w.advice && el('span', { class: 'small muted' }, w.advice))),
+    list.some((w) => w.level !== 'green') && warningActions(),
     !list.length && el('p', { class: 'muted small' }, noLimits ? 'No limits are set yet. Add yours under Settings > Burnout Protection.' : 'Nothing to flag.'));
+}
+
+// Offered, never forced.
+function warningActions() {
+  const s = activeSession();
+  const go = (view, extra = {}) => () => { Object.assign(ui, { view, openId: null }, extra); render(); };
+  return el('div', { class: 'row' },
+    btn('Reschedule', go('pipeline', { mode: 'calendar' }), 'sm'), btn('Reduce workload', adjustPlan, 'sm'),
+    s && !s.interrupted && !Sessions.onBreak(s) && data.settings.workTracking.breaks && btn('Take a break', () => doWork('break'), 'sm'),
+    s && !s.interrupted && btn('Clock out', () => doWork('clockOut'), 'sm'),
+    btn('Review schedule', go('dashboard'), 'sm'));
 }
 
 // ---------- history ----------
@@ -113,11 +68,13 @@ function historyView() {
   const short = (d) => Engine.fromIso(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const weeks = valid ? Engine.weeks(data, from, to) : [];
   const rows = weeks.map((w) => ({ label: short(w.week), values: w }));
-  const head = pageHeader('Workload History', tabs('workTab', [['history', 'History'], ['entries', 'Time entries'], ['recovery', 'Recovery'], ['checkins', 'Check-ins']]), btn('+ Time entry', () => editTimeLog(null)), btn('Check in', checkinModal, 'primary'));
+  const head = pageHeader('Workload History', tabs('workTab', [['history', 'History'], ['sessions', 'Work sessions'], ['totals', 'Totals'], ['entries', 'Older entries'], ['recovery', 'Recovery'], ['checkins', 'Check-ins']]), btn('+ Time entry', () => editTimeLog(null)), btn('Check in', checkinModal, 'primary'));
   const rangeRow = el('div', { class: 'row' }, select(ui.range, RANGES, { 'aria-label': 'Range', onchange: (e) => { ui.range = e.target.value; render(); } }),
     ui.range === 'custom' && [input('date', from, { onchange: (e) => { ui.from = e.target.value; render(); } }), input('date', to, { onchange: (e) => { ui.to = e.target.value; render(); } })]);
   let body;
-  if (ui.workTab === 'entries') {
+  if (ui.workTab === 'sessions') body = el('div', { class: 'stack' }, rangeRow, sessionsPanel(from, to));
+  else if (ui.workTab === 'totals') body = el('div', { class: 'stack' }, rangeRow, totalsPanel(from, to));
+  else if (ui.workTab === 'entries') {
     const list = [...data.timeLogs].sort((a, b) => b.date.localeCompare(a.date));
     body = panel(`Time entries (${list.length})`, list.length ? list.slice(0, 300).map((l) => el('div', { class: 'spread' },
       el('span', {}, `${niceDate(l.date)} · ${l.videoId ? videoTitle(l.videoId) : 'General'} · ${stageName(l.stage)} · ${l.minutes} min${l.notes ? ` · ${l.notes}` : ''}`),

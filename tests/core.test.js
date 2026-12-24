@@ -26,7 +26,7 @@ test('migration preserves records and settings, with a verified backup', () => {
   fs.writeFileSync(path.join(dir, 'planner-data.json'), text);
   const r = store.load(dir);
   assert.equal(r.blocked, false);
-  assert.equal(r.data.version, 2);
+  assert.equal(r.data.version, 3);
   assert.equal(schema.fingerprint(r.data), schema.fingerprint(v1()));
   assert.equal(r.data.settings.scriptFolder, 'D:\\Scripts');
   assert.equal(r.data.settings.accent, '#ff0000');

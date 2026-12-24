@@ -1,6 +1,5 @@
 'use strict';
 const REPEATS = [['none', 'One time'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['custom', 'Every N days']];
-const COMMIT_TYPES = [['family', 'Family'], ['appointment', 'Appointment'], ['education', 'Education'], ['employment', 'Other employment'], ['personal', 'Personal obligation'], ['vacation', 'Vacation'], ['recovery', 'Recovery time'], ['unavailable', 'Unavailable period'], ['available', 'Optional work period']];
 
 const scheduleFields = (x) => [
   { key: 'title', label: 'Title', value: x.title, required: true },
@@ -11,20 +10,29 @@ const scheduleFields = (x) => [
   { key: 'interval', label: 'Interval in days (for "Every N days")', type: 'number', value: x.interval || 1 },
   { key: 'until', label: 'Repeat until (optional)', type: 'date', value: x.until || '' }
 ];
-function editStream(stream) {
-  const x = stream || { exceptions: {} };
-  formModal(stream ? 'Edit stream series' : 'New stream', [...scheduleFields(x), { key: 'prepMinutes', label: 'Preparation minutes', type: 'number', value: x.prepMinutes || 0 }], (v) => {
-    if (stream) Object.assign(stream, v); else data.streams.push({ ...v, id: uid(), exceptions: {} });
-    commit();
-    const clash = Engine.occurrences([stream || data.streams[data.streams.length - 1]], today(), Engine.addDays(today(), 60)).find((o) => !o.cancelled && Engine.protection(data, o.date).level);
-    if (clash) toast(`Heads up: ${niceDate(clash.date)} is recovery time.`, 'error');
+function editStream(stream, date = '', key = '') {
+  const x = stream || { exceptions: {}, date: date || undefined };
+  formModal(stream ? 'Edit stream' : 'New stream', [...scheduleFields(x), ...scopeField(stream, key), { key: 'prepMinutes', label: 'Preparation minutes', type: 'number', value: x.prepMinutes || 0 }], (v) => {
+    const { scope, ...values } = v;
+    values.timeZone = stream?.timeZone || Engine.localZone();
+    confirmBlocks({ ...values, id: stream?.id, exceptions: {} }, () => {
+      if (stream) saveSeries(data.streams, stream, key, scope, values); else data.streams.push({ ...values, id: uid(), exceptions: {} });
+      commit();
+    });
+    return true;
   });
 }
 function reschedule(o) {
   formModal('Reschedule this one', [
     { key: 'date', label: 'New date', type: 'date', value: o.date, required: true },
     { key: 'start', label: 'Start', type: 'time', value: o.start }, { key: 'end', label: 'End', type: 'time', value: o.end }
-  ], (v) => { o.item.exceptions[o.key] = v; commit(); });
+  ], (v) => {
+    const zone = o.item.timeZone;
+    const from = Engine.toZone(v.date, v.start, zone);
+    const moved = { date: from.date, start: from.time, end: Engine.toZone(v.date, v.end, zone).time };
+    confirmBlocks({ ...o.item, ...moved, repeat: 'none', exceptions: {} }, () => { o.item.exceptions[o.key] = moved; commit(); });
+    return true;
+  });
 }
 function logStream(o, log) {
   const x = log || (o ? { title: o.item.title, date: o.date, liveMinutes: 0, breakMinutes: 0 } : { date: today() });
@@ -59,7 +67,8 @@ function occurrenceRow(o) {
       log ? el('span', { class: 'badge s-ontrack' }, `Recorded ${log.liveMinutes} min live`) : !o.cancelled && btn('Record actual', () => logStream(o), 'sm primary'),
       !log && !o.cancelled && btn('Reschedule', () => reschedule(o), 'sm'),
       !log && btn(o.cancelled ? 'Restore' : 'Cancel', () => { if (o.cancelled) delete o.item.exceptions[o.key]; else o.item.exceptions[o.key] = { cancelled: true }; commit(); }, 'sm'),
-      btn('Edit series', () => editStream(o.item), 'sm'),
+      btn('Edit', () => { closeModal(); editStream(o.item, '', o.key); }, 'sm'),
+      o.item.repeat !== 'none' && !log && btn('Cancel this and later', () => confirmDelete(`Cancel "${o.item.title}" from ${niceDate(o.date)} onwards?`, () => removeSeries('streams', o.item, o.key, 'future')), 'sm'),
       btn('Delete series', () => confirmDelete(`Delete "${o.item.title}" and all its future dates? Broadcast history is kept.`, () => { data.streams = data.streams.filter((s) => s !== o.item); commit(); }), 'sm danger')));
 }
 function streamsView() {
@@ -87,34 +96,15 @@ function streamsView() {
     const list = Engine.occurrences(data.streams, Engine.addDays(t, -7), Engine.addDays(t, 28));
     body = el('div', { class: 'stack' }, list.length ? list.map(occurrenceRow) : empty('Nothing scheduled.'));
   } else {
-    body = calendar((a, b) => Engine.occurrences(data.streams, a, b).map((o) => ({
-      date: o.date, label: `${o.start} ${o.item.title}${o.cancelled ? ' (cancelled)' : ''}`, status: o.cancelled ? 'none' : loggedFor(o) ? 'ontrack' : Engine.protection(data, o.date).level ? 'soon' : 'published',
-      onclick: () => modal('Stream', occurrenceRow(o), 'Done', () => true)
-    })));
+    body = streamCalendar();
   }
   return [head, el('div', { class: 'stack' }, summary, contractBox, body)];
 }
 
-// ---------- personal commitments ----------
-function editCommitment(item) {
-  const x = item || { type: 'personal', exceptions: {}, start: '09:00', end: '12:00' };
-  formModal(item ? 'Edit commitment' : 'New commitment', [
-    ...scheduleFields(x),
-    { key: 'type', label: 'Type', type: 'select', options: COMMIT_TYPES, value: x.type },
-    { key: 'allDay', label: 'All day', type: 'checkbox', value: x.allDay },
-    { key: 'endDate', label: 'Last day (multi-day, one-time only)', type: 'date', value: x.endDate },
-    { key: 'protect', label: 'Protected recovery', type: 'select', options: [['', 'No'], ['soft', 'Soft – warn me'], ['hard', 'Hard boundary']], value: x.protect },
-    { key: 'activated', label: 'Optional work period: count it as available', type: 'checkbox', value: x.activated }
-  ], (v) => {
-    if (item) Object.assign(item, v); else data.commitments.push({ ...v, id: uid(), exceptions: {} });
-    commit();
-  });
-}
+// ---------- all obligations, one row per series ----------
 function commitmentList() {
-  return panel('Personal commitments and unavailable time',
-    el('p', { class: 'muted small' }, 'The planner keeps these hours free.'),
+  return panel('All obligations and recurring series',
     data.commitments.length ? data.commitments.map((c) => el('div', { class: 'spread' },
-      el('span', {}, `${c.title} · ${(COMMIT_TYPES.find((x) => x[0] === c.type) || [])[1]} · ${niceDate(c.date)}${c.endDate ? ` to ${niceDate(c.endDate)}` : ''} · ${c.allDay ? 'all day' : `${c.start}–${c.end}`} · ${(REPEATS.find((r) => r[0] === c.repeat) || [])[1]}${c.protect ? ` · ${c.protect} recovery` : ''}`),
-      el('div', { class: 'row' }, btn('Edit', () => editCommitment(c), 'sm'), removeBtn('Delete', () => confirmDelete(`Delete "${c.title}"?`, () => { data.commitments = data.commitments.filter((y) => y !== c); commit(); }))))) : empty('None yet.'),
-    el('div', {}, btn('+ Commitment', () => editCommitment(null), 'primary')));
+      el('span', {}, `${c.title} · ${categoryName(c)} · ${niceDate(c.date)}${c.endDate ? ` to ${niceDate(c.endDate)}` : ''} · ${c.allDay ? 'all day' : `${c.start}–${c.end}`} · ${(REPEATS.find((r) => r[0] === c.repeat) || [])[1]}${c.protect ? ` · ${c.protect} recovery` : ''}`),
+      el('div', { class: 'row' }, btn('Edit series', () => editCommitment(c), 'sm'), removeBtn('Delete', () => confirmDelete(`Delete "${c.title}"?`, () => { data.commitments = data.commitments.filter((y) => y !== c); commit(); }))))) : empty('None yet.'));
 }
