@@ -1,4 +1,4 @@
-# Video Workflow Planner 1.0 -> 2.0 updater. Plain ASCII so Windows PowerShell 5.1 reads it correctly.
+# Video Workflow Planner 2.1.2 -> Foxy Management 2.1.3 updater. Plain ASCII so Windows PowerShell 5.1 reads it correctly.
 param(
   [string]$SourcePath,
   [switch]$Yes,          # answer yes to safety questions (never launches the installer)
@@ -44,27 +44,27 @@ function Invoke-Tool($command) {
   if ($code -ne 0) { throw "'$command' failed with exit code $code." }
 }
 
-Say "Video Workflow Planner 2.0 updater"
+Say "Foxy Management 2.1.3 updater"
 Say "Project folder: $SourcePath"
 
 # ---------- 1. compatibility ----------
 $pkgFile = Join-Path $SourcePath 'package.json'
-if (-not (Test-Path -LiteralPath $pkgFile)) { Stop-Update "No package.json here. Put the 2.0 folder INSIDE your original project folder." }
+if (-not (Test-Path -LiteralPath $pkgFile)) { Stop-Update "No package.json here. Put the 2.1.3 folder INSIDE your project folder." }
 $pkg = Get-Content -LiteralPath $pkgFile -Raw | ConvertFrom-Json
 if ($pkg.name -ne 'video-workflow-planner' -or $pkg.build.appId -ne 'com.local.videoworkflowplanner') { Stop-Update "This is not the Video Workflow Planner project (name or appId differ)." }
-if ($pkg.version -ne '1.0.0' -and $pkg.version -ne '2.0.0') { Stop-Update "Unsupported source version $($pkg.version)." }
+if ($pkg.version -ne '2.1.2' -and $pkg.version -ne '2.1.3') { Stop-Update "Unsupported source version $($pkg.version)." }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Stop-Update "Node.js was not found. Install Node.js 22 LTS or newer from nodejs.org." }
 $nodeVersion = (& node -v).TrimStart('v')
 if ([int]($nodeVersion.Split('.')[0]) -lt 22) { Stop-Update "Node.js 22 or newer is required (found $nodeVersion)." }
-if ($onWindows -and (Get-Process -Name 'Video Workflow Planner' -ErrorAction SilentlyContinue)) { Stop-Update "Close Video Workflow Planner first, then run this again." }
+if ($onWindows -and (Get-Process -Name 'Video Workflow Planner','Foxy Management' -ErrorAction SilentlyContinue)) { Stop-Update "Close the app first (also from the tray), then run this again." }
 
 # ---------- 2. integrity of the update itself ----------
 $manifest = Get-Content -LiteralPath (Join-Path $here 'manifest.json') -Raw | ConvertFrom-Json
 $payload = Join-Path $here 'updated-files'
 foreach ($f in $manifest.files) {
   $file = Join-Rel $payload $f.path
-  if (-not (Test-Path -LiteralPath $file)) { Stop-Update "Update package is incomplete: $($f.path). Extract 2.0.zip again." }
-  if ((Get-Sha $file) -ne $f.sha256) { Stop-Update "Update package is damaged: $($f.path). Extract 2.0.zip again." }
+  if (-not (Test-Path -LiteralPath $file)) { Stop-Update "Update package is incomplete: $($f.path). Extract 2.1.3.zip again." }
+  if ((Get-Sha $file) -ne $f.sha256) { Stop-Update "Update package is damaged: $($f.path). Extract 2.1.3.zip again." }
 }
 Say "Update package verified ($($manifest.files.Count) files)."
 
@@ -77,10 +77,10 @@ foreach ($f in $manifest.files) {
   $now = Get-TextSha $target
   if ($now -eq $f.textSha256) { continue }
   $pending += $f
-  if ($pkg.version -eq '2.0.0' -or ($f.originalSha256 -and $now -ne $f.originalSha256)) { $modified += $f.path }
+  if ($pkg.version -eq '2.1.3' -or ($f.originalSha256 -and $now -ne $f.originalSha256)) { $modified += $f.path }
 }
 if ($pending.Count -eq 0) {
-  Say "Version 2.0 source is already applied. Nothing to copy."
+  Say "Version 2.1.3 source is already applied. Nothing to copy."
   if (-not (Confirm-Step "Rebuild the installer anyway?")) { exit 0 }
 }
 if ($modified.Count -gt 0) {
@@ -142,7 +142,7 @@ try {
   }
   if (-not $SkipBuild) {
     Invoke-Tool 'npm run dist:installer'
-    $built = Join-Path (Join-Path $SourcePath 'dist') 'VideoWorkflowPlanner-Setup-2.0.0.exe'
+    $built = Join-Path (Join-Path $SourcePath 'dist') 'VideoWorkflowPlanner-Setup-2.1.3.exe'
     if (-not (Test-Path -LiteralPath $built)) { throw "The build finished but the installer is missing." }
   }
 } catch {
@@ -159,7 +159,7 @@ try {
     }
   }
   Say "Source restored. Your data and installed app were not changed."
-  Say "If you want version 1 dependencies back, run: npm install"
+  Say "To restore the previous dependencies, run: npm ci"
   Stop-Update "Update failed. Details are in $log"
 }
 if ($SkipBuild) { Say "Source update finished (build skipped, nothing installed)."; exit 0 }
@@ -167,7 +167,7 @@ if ($SkipBuild) { Say "Source update finished (build skipped, nothing installed)
 # ---------- 7. installer ----------
 $dist = Join-Path $here 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$installer = Join-Path $dist 'VideoWorkflowPlanner-Setup-2.0.0.exe'
+$installer = Join-Path $dist 'VideoWorkflowPlanner-Setup-2.1.3.exe'
 Copy-Item -LiteralPath $built -Destination $installer -Force
 Say "Installer built: $installer"
 Say "SHA256: $(Get-Sha $installer)"
@@ -180,8 +180,8 @@ if ($run.ExitCode -ne 0) { Stop-Update "The installer was cancelled or failed (c
 
 # ---------- 8. verify ----------
 $desktop = [Environment]::GetFolderPath('Desktop')
-$link = Join-Path $desktop 'Video Workflow Planner.lnk'
-$public = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Video Workflow Planner.lnk'
+$link = Join-Path $desktop 'Foxy Management.lnk'
+$public = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Foxy Management.lnk'
 $problem = $false
 if ((Test-Path -LiteralPath $link) -or (Test-Path -LiteralPath $public)) { Say "Desktop shortcut: OK" } else { Say "WARNING: no Desktop shortcut was found."; $problem = $true }
 if ($dataBackup) {

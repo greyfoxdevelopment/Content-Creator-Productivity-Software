@@ -198,30 +198,32 @@ function scriptAdder(getVideo) {
 }
 
 // ---------- calendar (shared by the dashboard and Stream Planner) ----------
-function calendar(getEvents) {
+function calendar(getEvents, onAdd) {
   const month = ui.calMode === 'month';
+  const single = ui.calMode === 'day';
   const offset = data.settings.weekStartsMonday ? 1 : 0;
   const anchor = month ? new Date(ui.cursor.getFullYear(), ui.cursor.getMonth(), 1) : ui.cursor;
-  const lead = (anchor.getDay() - offset + 7) % 7;
+  const lead = single ? 0 : (anchor.getDay() - offset + 7) % 7;
   const start = addDays(anchor, -lead);
-  const days = month ? Math.ceil((lead + new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate()) / 7) * 7 : 7;
+  const days = month ? Math.ceil((lead + new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate()) / 7) * 7 : single ? 1 : 7;
   const title = month
     ? anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-    : `${niceDate(iso(start))} – ${niceDate(iso(addDays(start, 6)))}`;
+    : single ? niceDate(iso(start)) : `${niceDate(iso(start))} – ${niceDate(iso(addDays(start, 6)))}`;
   const step = (dir) => {
-    ui.cursor = month ? new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1) : addDays(anchor, dir * 7);
+    ui.cursor = month ? new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1) : addDays(anchor, dir * (single ? 1 : 7));
     render();
   };
   const all = getEvents(iso(start), iso(addDays(start, days - 1)));
   const grid = el('div', { class: `cal ${ui.calMode}` },
-    Array.from({ length: 7 }, (_, i) => el('div', { class: 'dow' }, addDays(start, i).toLocaleDateString(undefined, { weekday: 'short' }))),
+    Array.from({ length: single ? 1 : 7 }, (_, i) => el('div', { class: 'dow' }, addDays(start, i).toLocaleDateString(undefined, { weekday: 'short' }))),
     Array.from({ length: days }, (_, i) => {
       const d = addDays(start, i);
       const key = iso(d);
       const prot = Engine.protection(data, key);
       const cls = ['cell', month && d.getMonth() !== anchor.getMonth() && 'other', key === iso(new Date()) && 'today', prot.level && 'rest'].filter(Boolean).join(' ');
       return el('div', { class: cls, title: prot.level ? prot.reasons.join(', ') : false },
-        el('div', { class: 'num' }, String(d.getDate()), prot.level && ' · rest'),
+        el('div', { class: 'num spread' }, el('span', {}, String(d.getDate()), prot.level && ' · rest'),
+          onAdd && el('button', { type: 'button', class: 'x add', 'aria-label': `Add on ${key}`, onclick: () => onAdd(key) }, '+')),
         all.filter((e) => e.date === key).map((e) => el('button', {
           type: 'button', class: `event s-${e.status}`, title: e.label, onclick: e.onclick
         }, e.label)));
@@ -232,7 +234,8 @@ function calendar(getEvents) {
       el('h2', {}, title),
       el('div', { class: 'row' },
         btn('Month', () => setMode('month'), `sm ${month ? 'on' : ''}`),
-        btn('Week', () => setMode('week'), `sm ${month ? '' : 'on'}`),
+        btn('Week', () => setMode('week'), `sm ${ui.calMode === 'week' ? 'on' : ''}`),
+        btn('Day', () => setMode('day'), `sm ${single ? 'on' : ''}`),
         btn('‹', () => step(-1), 'sm', { 'aria-label': 'Previous' }),
         btn('Today', () => { ui.cursor = new Date(); render(); }, 'sm'),
         btn('›', () => step(1), 'sm', { 'aria-label': 'Next' }))),
@@ -295,6 +298,7 @@ function videoCard(v) {
     }, `📄 ${v.scripts[0].label}`));
 }
 function pipelineBody() {
+  if (ui.mode === 'calendar') return productionCalendar();
   const videos = data.videos.filter((v) => v.title.toLowerCase().includes(ui.pipeSearch.toLowerCase()));
   if (ui.mode === 'scripts') {
     const rows = videos.flatMap((v) => v.scripts.map((s) => scriptRow(v, s, true)));
@@ -324,7 +328,7 @@ function pipelineView() {
   const mode = (key, label) => btn(label, () => { ui.mode = key; render(); }, ui.mode === key ? 'on' : '');
   return [
     el('header', {}, el('h1', {}, 'Production Pipeline'),
-      el('div', { class: 'row' }, mode('board', 'Board'), mode('list', 'Cards'), mode('scripts', 'Scripts Manager'), btn('+ New video', newVideo, 'primary'))),
+      el('div', { class: 'row' }, mode('board', 'Board'), mode('list', 'Cards'), mode('scripts', 'Scripts Manager'), mode('calendar', 'Calendar'), btn('+ New video', newVideo, 'primary'))),
     el('div', { class: 'stack' },
       el('input', { type: 'search', placeholder: 'Search videos…', value: ui.pipeSearch, oninput: (e) => { ui.pipeSearch = e.target.value; body.replaceChildren(pipelineBody()); } }),
       body)
@@ -349,8 +353,11 @@ function productionSection_(v) {
     el('p', {}, `Estimated ${e.total}h · worked ${e.actual}h (editing ${e.editing}h) · remaining ${e.remaining}h${e.over ? ' · over the estimate' : ''}`),
     f && el('p', { class: `badge ${{ green: 's-ontrack', yellow: 's-soon', red: 's-overdue', unknown: 's-none' }[f.risk]}` },
       f.risk === 'unknown' ? 'Add an estimate to see workload risk' : `${f.available}h available before release · ${f.shortfall ? `shortfall ${f.shortfall}h` : 'fits'}`),
-    data.timer && data.timer.videoId === v.id ? timerControls() : el('div', { class: 'row' },
-      (() => { const stage = select('editing', TIME_STAGES, { 'aria-label': 'Stage' }); return [stage, btn('Start timer', () => startTimer(v.id, stage.value), 'sm primary')]; })(),
+    el('p', { class: 'small muted' }, `${v.publishDate ? `Release ${niceDate(v.publishDate)}` : 'No release date'}${f ? ` · ${f.available}h capacity before then` : ''}`),
+    el('label', { class: 'row small' }, 'Remaining hours (0 = work it out)', num(v, 'remainingOverride', { class: 'mini' })),
+    el('div', { class: 'row' },
+      (() => { const stage = select('editing', TIME_STAGES, { 'aria-label': 'Stage' }); return [stage, tracking() && btn('Start Work', () => startWork({ activity: 'content', projectId: v.id, stage: stage.value }), 'sm primary')]; })(),
+      btn('Plan a session', () => editEvent(null, { type: 'production', projectId: v.id, title: v.title }), 'sm'),
       btn('Add time manually', () => editTimeLog(null, v.id), 'sm')));
 }
 function linkSection(v) {
@@ -368,10 +375,10 @@ function linkSection(v) {
     el('div', { class: 'row' }, field('View goal (optional)', num(g, 'views')), field('Goal date', input('date', g.date, { onchange: (x) => { g.date = x.target.value; commit(); } }))));
 }
 function taskRow(v, stage, t) {
-  return el('div', { class: `task ${stage.id === 'prepost' ? 'nested' : ''} ${t.done ? 'done' : ''}` },
+  return el('div', {}, el('div', { class: `task ${stage.id === 'prepost' ? 'nested' : ''} ${t.done ? 'done' : ''}` },
     el('input', { type: 'checkbox', checked: t.done, id: `c-${t.id}`, onchange: (e) => { t.done = e.target.checked; commit(); $(`#c-${CSS.escape(t.id)}`)?.focus(); } }),
     el('label', { class: 'grow', for: `c-${t.id}` }, el('span', {}, t.title)),
-    el('button', { type: 'button', class: 'x', 'aria-label': `Remove ${t.title}`, onclick: () => { stage.tasks = stage.tasks.filter((x) => x.id !== t.id); commit(); } }, '✕'));
+    el('button', { type: 'button', class: 'x', 'aria-label': `Remove ${t.title}`, onclick: () => { stage.tasks = stage.tasks.filter((x) => x.id !== t.id); commit(); } }, '✕')), taskTime(v, stage, t));
 }
 function stageBlock(v, stage, index) {
   const done = stage.tasks.filter((t) => t.done).length;
@@ -451,7 +458,7 @@ function renderDrawer() {
 
 // ---------- shell ----------
 function render() {
-  const views = { dashboard: dashboardView, ideas: ideasView, pipeline: pipelineView, streams: streamsView, focus: focusView, strategy: strategyView, analytics: analyticsView, history: historyView, whatsnew: whatsNewView, settings: settingsView };
+  const views = { dashboard: dashboardView, ideas: ideasView, pipeline: pipelineView, streams: streamsView, personal: personalView, focus: focusView, strategy: strategyView, analytics: analyticsView, history: historyView, whatsnew: whatsNewView, settings: settingsView };
   document.body.classList.toggle('clean', ui.clean && ui.view === 'focus');
   const main = $('#view');
   const scroll = main.dataset.view === ui.view ? main.scrollTop : 0;
@@ -464,7 +471,7 @@ function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
   updateNewDot();
   renderDrawer();
-  renderTimerBar();
+  renderWorkBar();
 }
 
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
@@ -492,6 +499,14 @@ window.addEventListener('focus', () => {
   if (meta.warning) toast(meta.warning, /upgraded/.test(meta.warning) ? '' : 'error');
   if (!data.settings.onboarded && !data.videos.length && !data.ideas.length) onboarding(0);
   window.planner.onTeleprompterSettings((v) => { data.settings.teleprompter = v; });
+  window.planner.onWorkChanged((sessions) => {
+    applySessions(sessions);
+    if (!document.activeElement?.matches('input, textarea, select') && !$('#modal-root').firstChild) render(); else renderWorkBar();
+    if (activeSession()?.interrupted && !$('#modal-root').firstChild) recoveryModal();
+  });
+  window.planner.onReminder((text) => toast(text));
+  window.planner.onControls(reminderModal);
+  if (activeSession()?.interrupted && !$('#modal-root').firstChild) recoveryModal();
   refreshStats(true);
   // Break reminders for scheduled streams while the app is open.
   setInterval(() => {
@@ -499,7 +514,7 @@ window.addEventListener('focus', () => {
     if (!s.reminders) return;
     const now = new Date();
     const minute = now.getHours() * 60 + now.getMinutes();
-    for (const o of Engine.occurrences(data.streams, today(), today()).filter((x) => !x.cancelled)) {
+    for (const o of Engine.localOccurrences(data.streams, today(), today()).filter((x) => !x.cancelled && x.date === today())) {
       for (const b of Engine.breakPlan(data, o.start, o.end)) {
         if (Engine.mins(o.start) + b.at === minute) toast(`${b.type}: ${b.minutes} minutes (${o.item.title})`);
       }

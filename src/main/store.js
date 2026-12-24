@@ -37,10 +37,18 @@ function load(dir) {
       const backup = path.join(dir, 'backups', `planner-data.v${raw.version}.${stamp}.json`);
       fs.mkdirSync(path.dirname(backup), { recursive: true });
       fs.copyFileSync(file, backup);
-      if (!fs.readFileSync(backup).equals(fs.readFileSync(file))) throw new Error('Backup verification failed.');
+      const original = fs.readFileSync(file);
+      if (!fs.readFileSync(backup).equals(original)) throw new Error('Backup verification failed.');
+      // Rehearse on a copy first. The real file is only replaced if the rehearsal is sound.
+      const rehearsal = `${backup}.rehearsal`;
+      fs.copyFileSync(backup, rehearsal);
+      writeJson(rehearsal, schema.migrate(readJson(rehearsal)));
+      schema.migrate(readJson(rehearsal));
+      fs.rmSync(rehearsal);
       const data = schema.migrate(raw);
       writeJson(file, data);
-      return { file, data, blocked: false, warning: `Your data was upgraded for version 2.0. A verified backup of the old file is at ${backup}` };
+      try { schema.migrate(readJson(file)); } catch (err) { fs.copyFileSync(backup, file); throw err; }
+      return { file, data, blocked: false, warning: `Your data was upgraded for this version. A verified backup of the old file is at ${backup}` };
     }
     const data = schema.migrate(raw);
     fs.copyFileSync(file, file + '.bak');

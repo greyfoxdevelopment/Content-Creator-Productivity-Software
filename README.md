@@ -1,4 +1,4 @@
-# Video Workflow Planner
+# Foxy Management
 
 Local-first creator management suite for Windows (Electron): ideas, production pipeline, scripts,
 Smart Teleprompter, streams, recovery and workload protection, focus, content strategy and optional
@@ -30,7 +30,7 @@ Audio is processed on your PC and never recorded or uploaded.
     tests/
 
 ## Data
-`%APPDATA%\Video Workflow Planner\planner-data.json`, with backups in `backups\`.
+`%APPDATA%\Video Workflow Planner\planner-data.json` (the folder keeps the app's original name), with backups in `backups\`.
 
 ## Third-party
 sherpa-onnx and its English zipformer model (Apache-2.0), mammoth (BSD-2), pdf.js (Apache-2.0),

@@ -6,5 +6,5 @@ const schema = require(path.join(__dirname, '..', 'updated-files', 'src', 'main'
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
 const before = read(process.argv[2]);
 const after = read(process.argv[3]);
-const missing = ['videos', 'ideas'].flatMap((k) => before[k].filter((x) => !after[k].some((y) => y.id === x.id)));
+const missing = ['videos', 'ideas', 'streams', 'commitments', 'timeLogs', 'streamLogs'].flatMap((k) => (before[k] || []).filter((x) => !(after[k] || []).some((y) => y.id === x.id)));
 if (missing.length || !schema.looksLikePlanner(after)) { console.error(`${missing.length} record(s) missing.`); process.exit(1); }

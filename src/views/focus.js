@@ -63,12 +63,13 @@ function focusView() {
   const skipped = ui.skipped;
   const items = rec.items.filter((x) => !skipped.has(x.task.id));
   const resume = videoById(data.lastVideoId);
-  const current = items[0];
+  const current = items.find((x) => x.task.id === ui.focusTask) || items[0];
   const light = data.settings.focus.light;
   const timer = panel('Focus timer',
-    data.timer ? timerControls() : [
+    focusTimer ? focusControls() : [
       el('div', { class: 'row' }, [15, 25, 45, 60].map((m) => btn(`${m} min`, () => { data.settings.focus.minutes = m; commit(); }, data.settings.focus.minutes === m ? 'on' : '')), field('Custom minutes', num(data.settings.focus, 'minutes', { min: 1, max: 600 }))),
-      el('div', {}, btn('Start', () => startTimer(current ? current.video.id : '', current ? stageToTime[current.stage.id] : 'admin', data.settings.focus.minutes || 25), 'primary'))
+      items.length > 0 && field('Project and task', select(current.task.id, items.map((x) => [x.task.id, `${x.video.title}: ${x.task.title}`]), { onchange: (e) => { ui.focusTask = e.target.value; render(); } })),
+      el('div', {}, btn('Start', () => beginFocus(data.settings.focus.minutes || 25, current ? { activity: 'content', projectId: current.video.id, taskId: current.task.id, stage: stageToTime[current.stage.id] } : { activity: 'content' }), 'primary'))
     ]);
   const now = panel('Next task',
     current ? [el('h3', {}, current.video.title), taskLine(current),

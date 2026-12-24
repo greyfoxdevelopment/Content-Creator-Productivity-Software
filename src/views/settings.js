@@ -1,5 +1,5 @@
 'use strict';
-const CATEGORIES = ['General', 'Appearance', 'Script Files', 'Production', 'Streaming', 'Personal Commitments', 'Recovery', 'Burnout Protection', 'Focus', 'Content Strategy', 'Analytics', 'Backup and Restore'];
+const CATEGORIES = ['General', 'Appearance', 'Script Files', 'Production', 'Streaming', 'Work Tracking', 'Personal Obligations', 'Recovery', 'Burnout Protection', 'Focus', 'Content Strategy', 'Analytics', 'Backup and Restore'];
 const LIMITS = [
   ['dailyHours', 'Preferred daily working hours'], ['weeklyHours', 'Preferred weekly hours'], ['sessionMinutes', 'Maximum production session (minutes)'],
   ['continuousMinutes', 'Maximum continuous working time (minutes)'], ['streamMinutes', 'Preferred livestream duration (minutes)'], ['consecutiveDays', 'Maximum consecutive workdays'],
@@ -148,9 +148,32 @@ function backupSection() {
     btn('Import backup…', async () => { await persist(); const r = await window.planner.importBackup(); if (r.ok) { data = r.data; applyTheme(); render(); toast('Backup imported'); } else if (!r.canceled) toast(r.error, 'error'); }),
     btn('Show data file', () => window.planner.revealData())), note(`Data file: ${meta.path}. Backups store script links, not script files, and never your API key.`))];
 }
+function workTrackingSection() {
+  const w = data.settings.workTracking; const t = data.settings.tray; const r = data.settings.reminders; const c = data.settings.calendars;
+  const timeOrBlank = (key) => input('time', r[key], { onchange: (e) => { r[key] = e.target.value; commit(); } });
+  return [panel('Work tracking', tick('Enable the global work clock', w, 'enabled'),
+    field('Default activity', pick(w, 'defaultActivity', [['', 'None'], ['streaming', 'Streaming'], ['content', 'Content Creation']])),
+    tick('Always ask which activity when clocking in', w, 'requireSelection'), tick('Offer breaks', w, 'breaks'), tick('Count breaks as working time while streaming', w, 'streamBreaksCount'),
+    tick('Ask what happened after an interrupted session', w, 'recovery'), note('If this is off, an interrupted session ends at the last time the app was running.')),
+  panel('Tray', tick('Show Foxy Management in the system tray', t, 'enabled'), tick('Keep running in the tray when I close the window', t, 'closeToTray'), note('Quit from the tray closes the app completely. Downloaded updates install when the app quits.')),
+  panel('Calendars', tick('Show streams as busy time on the production calendar', c, 'productionBusy'), tick('Show actual work on the dashboard calendar', c, 'actual')),
+  panel('Reminders', tick('Enable reminders', r, 'enabled'), tick('Clock-out reminders', r, 'clockOut'),
+    field('First reminder (minutes before the end, 0 = off)', num(r, 'first')), field('Second reminder (minutes before, 0 = off)', num(r, 'second')), tick('Remind me at the end of the day or session', r, 'atEnd'),
+    field('Snooze length (minutes)', num(r, 'snooze', { min: 1 })), field('Minimum minutes between other reminders', num(r, 'cooldown', { min: 1 })),
+    el('div', { class: 'row' }, field('Quiet hours from', timeOrBlank('quietStart')), field('to', timeOrBlank('quietEnd'))),
+    tick('Continuous work (uses your burnout limit)', r, 'continuous'), tick('Break suggestions (uses your burnout profile)', r, 'breaks'), tick('Daily workload limit', r, 'daily'), tick('Weekly workload limit', r, 'weekly'), tick('Working on a recovery day', r, 'recovery'), tick('Notification sound', r, 'sound'),
+    note('Your preferred workday is set under Settings > Production.'))];
+}
+function personalSection() {
+  const p = data.settings.personal;
+  return [panel('Personal obligations', field('Your own categories (comma separated)', list(p, 'categories')),
+    field('New obligations affect availability as', pick(p, 'defaultAvailability', AVAILABILITY)), field('New obligations are', pick(p, 'defaultPrivacy', PRIVACY)),
+    tick('Count other employment toward the combined workload warning', data.settings.workTracking, 'employmentFatigue'),
+    el('div', {}, btn('Open Personal Obligations', () => { ui.view = 'personal'; render(); })))];
+}
 const SECTIONS = {
   General: generalSection, Appearance: appearanceSection, 'Script Files': scriptSection, Production: productionSection, Streaming: streamingSection,
-  'Personal Commitments': () => [commitmentList()], Recovery: recoverySection, 'Burnout Protection': burnoutSection, Focus: focusSection,
+  'Work Tracking': workTrackingSection, 'Personal Obligations': personalSection, Recovery: recoverySection, 'Burnout Protection': burnoutSection, Focus: focusSection,
   'Content Strategy': strategySection, Analytics: analyticsSection, 'Backup and Restore': backupSection
 };
 function settingsView() {

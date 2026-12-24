@@ -10,7 +10,12 @@ const { readScript } = require('../src/main/scripts');
 
 test('installer keeps the application identity and creates a desktop shortcut', () => {
   assert.equal(pkg.build.appId, 'com.local.videoworkflowplanner');
-  assert.equal(pkg.productName, 'Video Workflow Planner');
+  assert.equal(pkg.name, 'video-workflow-planner');
+  assert.equal(pkg.productName, 'Foxy Management');
+  // Same program file and install folder as before, so upgrades and taskbar pins keep working.
+  assert.equal(pkg.build.win.executableName, 'Video Workflow Planner');
+  // The data folder must not move when the display name changes.
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), /setPath\('userData', path\.join\(app\.getPath\('appData'\), 'Video Workflow Planner'\)\)/);
   assert.equal(pkg.build.nsis.createDesktopShortcut, 'always');
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'build', 'installer.nsh'), 'utf8'), /\$DESKTOP/);

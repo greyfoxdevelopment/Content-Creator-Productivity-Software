@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.3
+Foxy Management: Unified Creator Scheduling.
+
+- Video Workflow Planner is now called Foxy Management. Your data stays where it was.
+- Clock in as Streaming or Content Creation, take breaks, switch and clock out from any screen or the tray.
+- Sessions interrupted by a closed app or sleeping PC are never counted until you say what happened.
+- Work session history with editing, manual entries, totals and CSV export.
+- Start Work, time logged and estimates on checklist tasks.
+- Calendars on the Dashboard, Stream Planner and Production Pipeline that show the same schedule.
+- New Personal Obligations screen with privacy, availability and recurring events.
+- Optional reminders before your workday or session ends.
+- Edit or cancel one date, this and later, or a whole series.
+
 ## 2.1.2
 - New What's New tab: see what changed after each update.
 - A dot on the tab tells you there are notes you haven't read.

@@ -20,7 +20,7 @@ function widget(id) {
       const stat = (value, status) => el('div', { class: `panel stat s-${status}` }, el('b', {}, String(value)), badge(status), el('span', { class: 'muted small' }, ' videos'));
       return el('div', { class: 'stats' }, stat(count('ontrack'), 'ontrack'), stat(count('soon'), 'soon'), stat(count('overdue'), 'overdue'), stat(data.videos.length - active.length, 'published'));
     }
-    case 'calendar': return calendar((a, b) => events().filter((e) => e.date >= a && e.date <= b).map((e) => ({ ...e, onclick: () => openVideo(e.video.id) })));
+    case 'calendar': return dashboardCalendar();
     case 'deadlines': {
       const list = events().filter((e) => e.status !== 'published').sort((a, b) => a.date.localeCompare(b.date));
       return panel('Upcoming deadlines', list.length ? list.slice(0, 20).map((e) => el('div', { class: 'card click', onclick: () => openVideo(e.video.id) },
@@ -43,7 +43,7 @@ function widget(id) {
       return panel('Production capacity', el('p', {}, `${Engine.round(total)}h free over the next 7 days.`), !data.settings.work.days.length && el('p', { class: 'muted small' }, 'Choose your work days in Settings > Production.'));
     }
     case 'checkin': return panel('Energy check-in', el('p', { class: 'muted' }, Engine.checkinDue(data, t) ? 'A check-in is due.' : 'No check-in due.'), el('div', {}, btn('Check in', checkinModal, 'sm')));
-    case 'timer': return panel('Focus timer', data.timer ? timerControls() : el('div', {}, btn('Open Focus', () => { ui.view = 'focus'; render(); }, 'sm')));
+    case 'timer': return panel('Focus timer', focusTimer ? focusControls() : el('div', {}, btn('Open Focus', () => { ui.view = 'focus'; render(); }, 'sm')));
     case 'backlog': return panel('Content backlog', el('p', {}, `${data.ideas.length} ideas · ${active.length} in production`));
     case 'goals': return panel('Viewership goals', goalList());
     case 'history': {
