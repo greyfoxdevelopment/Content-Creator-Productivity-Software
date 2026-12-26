@@ -158,15 +158,27 @@ function eventDetail(e, showWork = true) {
 }
 
 // ---------- 1. dashboard ----------
+// The dashboard mixes everything, so it colors by kind of entry instead of by status.
+const DASH_KINDS = [['stream', 'Streams'], ['video', 'Video production'], ['personal', 'Personal commitments'], ['none', 'Other']];
+const dashKind = (e) => (e.cancelled || e.source === 'holiday' ? 'none'
+  : e.source === 'stream' ? 'stream'
+  : e.source === 'personal' ? 'personal'
+  : e.source === 'event' && e.type !== 'production' ? 'none' : 'video');
+const toDashboard = (e) => ({
+  ...toCalendar(e, `${e.status === 'completed' ? '✔ ' : ''}${e.title}`),
+  status: `${dashKind(e)}${e.conflict ? ' alert' : ''}`
+});
+const legend = () => el('div', { class: 'row small muted' }, DASH_KINDS.map(([id, label]) => el('span', {}, el('span', { class: `key swatch s-${id}` }), ` ${label}`)));
 function dashboardCalendar() {
   const filter = view.dash;
   const cal = data.settings.calendars;
   const events = (a, b) => [
-    ...Engine.agenda(data, a, b).filter((e) => filter === 'all' || e.group === filter).map((e) => toCalendar(e)),
-    ...(cal.actual ? Engine.workEntries(data).filter((w) => w.date >= a && w.date <= b).map((w) => ({ date: w.date, label: `✔ ${minutesText(w.minutes)} ${w.activity === 'streaming' ? 'streaming' : stageName(w.stage)}`, status: 'ontrack', onclick: () => { ui.view = 'history'; ui.workTab = 'sessions'; render(); } })) : [])
+    ...Engine.agenda(data, a, b).filter((e) => filter === 'all' || e.group === filter).map(toDashboard),
+    ...(cal.actual ? Engine.workEntries(data).filter((w) => w.date >= a && w.date <= b).map((w) => ({ date: w.date, label: `✔ ${minutesText(w.minutes)} ${w.activity === 'streaming' ? 'streaming' : stageName(w.stage)}`, status: w.activity === 'streaming' ? 'stream' : 'video', onclick: () => { ui.view = 'history'; ui.workTab = 'sessions'; render(); } })) : [])
   ];
   return el('div', { class: 'stack' },
     el('div', { class: 'spread' }, chips('dash', DASH_FILTERS), tick('Show actual work', cal, 'actual')),
+    legend(),
     calendar(events, addAnything));
 }
 

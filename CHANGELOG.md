@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.4
+- Dashboard calendar colors: pink for streams, blue for video production, orange for personal commitments.
+- A color key above the calendar, and a red outline on anything with a conflict.
+
 ## 2.1.3
 Foxy Management: Unified Creator Scheduling.
 

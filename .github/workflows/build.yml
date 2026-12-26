@@ -36,5 +36,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "v$version is already published. Raise the version in package.json to ship an update."; exit 0 }
           if (-not (Select-String -Path dist/latest.yml -SimpleMatch "Setup-$version.exe" -Quiet)) { throw "dist/latest.yml does not point at the full installer." }
           $files = @(Get-ChildItem dist/*.exe, dist/*.blockmap, dist/latest.yml, dist/nsis-web/*.exe, dist/nsis-web/*.7z | ForEach-Object FullName)
-          gh release create "v$version" $files --target $env:GITHUB_SHA --title "Video Workflow Planner $version" --notes "New here? Download VideoWorkflowPlanner-WebSetup-$version.exe."
+          gh release create "v$version" $files --target $env:GITHUB_SHA --title "Foxy Management $version" --notes "New here? Download VideoWorkflowPlanner-WebSetup-$version.exe."
           exit $LASTEXITCODE
